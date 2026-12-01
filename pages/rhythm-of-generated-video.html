@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The rhythm of generated video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap">
+<!--
+  Sources (every number on this page traces to one of these):
+  [P]  "The Rhythm of Generated Video", arXiv:2611.22996 (https://arxiv.org/abs/2611.22996).
+       [P-abs] sec/0_abstract.tex  [P-1] sec/1_intro.tex  [P-3] sec/3_bit_rhythms.tex  [P-4] sec/4_coding_demand.tex
+       [P-5] sec/5_code_method.tex  [P-6] sec/6_experiments.tex (tab:stride, tab:roundtrip, tab:robust, tab:personal,
+       tab:deepaction, tab:binary, tab:saliency, and the paragraphs around them).
+  [N]  Internal project notes, section "How frequency and power are calculated:
+       a worked example". Used only for theory and the worked example; its other numbers predate the 11-17 paper edits.
+  [C]  Internal claims-and-evidence summary (2026-11-17). Where it disagrees with [P], [P] is used.
+-->
+<style>
+/* Layout: single reading column, same tokens and components as autoresearch.html; one schematic, one measured spectrum, stat tiles. */
+:root{
+  --bg:#f6f7f4; --surface:#ffffff; --fg:#1d2420; --muted:#5b665f; --line:#d8ddd6;
+  --accent:#2f6f5e; --claude:#b4572e; --codex:#3a5fa8; --simp:#7a5aa0;
+  --display:"Fraunces", Georgia, serif; --body:"IBM Plex Sans", system-ui, sans-serif; --mono:"IBM Plex Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131815; --surface:#1b211d; --fg:#e4e9e4; --muted:#9aa69e; --line:#2d3530;
+  --accent:#6fbfa6; --claude:#e08a5f; --codex:#7f9fe0; --simp:#b597d8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131815; --surface:#1b211d; --fg:#e4e9e4; --muted:#9aa69e; --line:#2d3530;
+  --accent:#6fbfa6; --claude:#e08a5f; --codex:#7f9fe0; --simp:#b597d8; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:40px 64px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2{font-family:var(--display);font-weight:600;text-wrap:balance;line-height:1.2;margin:0}
+h1{font-size:2.2rem} h2{font-size:1.45rem;margin-bottom:12px}
+p{margin:0 0 12px} p:last-child{margin-bottom:0}
+.lede{font-size:1.1rem;color:var(--muted);max-width:62ch}
+.eyebrow{font:500 .75rem/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+code{font:.9em var(--mono);background:color-mix(in srgb,var(--accent) 10%,transparent);padding:1px 5px;border-radius:4px}
+.diagram{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:20px;overflow-x:auto}
+.diagram pre.mermaid{margin:0;background:transparent;text-align:center}
+.cap{font-size:.85rem;color:var(--muted);margin-top:10px}
+.roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.role{border-top:3px solid var(--c);padding:12px 0 0}
+.role h3{margin:0 0 4px;font:600 1rem var(--body)} .role p{font-size:.93rem;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+.tw{overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 .75rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+td:first-child{font-family:var(--mono);font-size:.85rem;white-space:nowrap}
+.ledger{font:.82rem/1.7 var(--mono);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;white-space:pre;font-variant-numeric:tabular-nums}
+.ledger .c{color:var(--claude)} .ledger .x{color:var(--codex)} .ledger .s{color:var(--simp)} .ledger .m{color:var(--muted)}
+ul{margin:0;padding-left:20px} li{margin-bottom:6px}
+a{color:var(--accent)}
+/* Additions for this page, built from the same tokens. */
+h3{margin:28px 0 8px;font:600 1rem var(--body)}
+.role .num{font:600 1.6rem/1.2 var(--display);font-variant-numeric:tabular-nums;color:var(--fg);margin:0 0 4px}
+.diagram svg{display:block;width:100%;max-width:560px;height:auto;margin:0 auto}
+.diagram svg text{font:12px var(--mono);fill:var(--muted)}
+.diagram svg .hd{font-weight:500;fill:var(--fg)}
+.diagram svg .on{fill:var(--accent)} .diagram svg .soft{fill:color-mix(in srgb,var(--accent) 22%,var(--surface))}
+.diagram svg .cam{fill:color-mix(in srgb,var(--muted) 45%,var(--surface))}
+.diagram svg .ax{stroke:var(--line);stroke-width:1}
+.diagram svg .bw{fill:var(--accent)} .diagram svg .bc{fill:var(--muted)}
+.diagram svg .inv{fill:var(--surface);font-size:11px}
+@media (max-width:480px){.diagram{padding:12px}}
+.key{display:flex;flex-wrap:wrap;gap:16px;font:.8rem var(--mono);color:var(--muted);margin-top:10px}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--k)}
+.steps{counter-reset:s;list-style:none;padding:0}
+.steps li{counter-increment:s;padding-left:34px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;font:500 .75rem/22px var(--mono);width:22px;height:22px;text-align:center;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+</style>
+
+</head><body>
+<nav style="max-width:760px;margin:0 auto 24px"><a href="../index.html">&larr; All docs</a></nav>
+<main>
+<header>
+  <div class="eyebrow">Gan Labs Research</div>
+  <h1>The rhythm of generated video</h1>
+  <!-- [P-abs], [P-1]: strides 4/4/8; AUC 0.84-0.94; VAE round trip alone induces the pulse. -->
+  <p class="lede" style="margin-top:12px">Video generators such as CogVideoX, Wan2.2 and LTX-Video build each clip from latent frames, and each latent frame is decoded into a chunk of 4 pixel frames (8 for LTX-Video). New information therefore arrives once per chunk. A standard video encoder spends its bits on whatever it cannot predict, so the bits it spends per frame pulse at the same period. Camera footage has no pulse. A training-free score of that pulse separates generated from camera clips at an AUC of 0.84 to 0.94, and running real camera footage through a generator's autoencoder is enough on its own to create it.</p>
+</header>
+
+<section>
+  <h2>Why look at bits at all</h2>
+  <p>A video encoder such as H.264, HEVC or AV1 predicts each frame from frames it has already coded. It then pays bits only for the part the prediction got wrong, the residual. The paper calls that unpredictable part of a frame its <em>surprise</em>.</p>
+  <!-- [P-4] "How an encoder spends bits", "Coding demand", "Read without decoding". -->
+  <p>Hold the quantizer fixed and use only predicted (P) frames, and the size of each frame becomes a readout of how surprising it was. Frame sizes are packet sizes in the container, so they can be read without decoding a single pixel. The paper calls this bit allocation the video's <em>coding demand</em>.</p>
+  <p>In camera footage the scene and sensor change a little in every frame, so surprise arrives at a steady rate. Generated video turns out to be different.</p>
+</section>
+
+<section>
+  <h2>Latent chunking</h2>
+  <!-- [P-3] "Latent video generation": z0 -> frame 0 alone; each later z_k -> s frames; s=4 CogVideoX, Wan2.2; s=8 LTX-Video. -->
+  <p>Nearly all current generators work in a latent space. A diffusion or flow model samples a short sequence of latent frames, and a causal 3-D autoencoder (VAE) decodes them to pixels. The decoder has a fixed temporal stride <code>s</code>: the first latent becomes frame 0 alone, and every later latent becomes a chunk of <code>s</code> frames.</p>
+  <p>The frames inside a chunk are decoded from the same latent, so the paper proposes that most of a chunk's new information sits on its first frame. That predicts a pulse with period <code>s</code>, locked to the chunk grid. The stride is an architectural fact. The rhythm is the hypothesis the paper tests.</p>
+  <div class="diagram">
+    <svg viewBox="0 0 360 254" role="img" aria-labelledby="chunkT chunkD">
+      <title id="chunkT">Latent chunks and bits per frame</title>
+      <desc id="chunkD">Schematic. Generated video with stride 4: latent z0 decodes to frame 0, z1 to frames 1 to 4, z2 to frames 5 to 8, z3 to frames 9 to 12. Bits per frame are tall on frames 1, 5 and 9. Camera video below has roughly equal bits on every frame.</desc>
+      <text class="hd" x="0" y="11">Generated, stride 4</text>
+      <text x="0" y="34">latents</text>
+      <rect class="on" x="68" y="20" width="18" height="20" rx="3"/><text class="inv" x="77" y="34" text-anchor="middle">z0</text>
+      <rect class="on" x="90" y="20" width="84" height="20" rx="3"/><text class="inv" x="132" y="34" text-anchor="middle">z1</text>
+      <rect class="on" x="178" y="20" width="84" height="20" rx="3"/><text class="inv" x="220" y="34" text-anchor="middle">z2</text>
+      <rect class="on" x="266" y="20" width="84" height="20" rx="3"/><text class="inv" x="308" y="34" text-anchor="middle">z3</text>
+      <text x="0" y="63">frames</text>
+      <g>
+        <rect class="on" x="68" y="50" width="18" height="18" rx="2"/><rect class="on" x="90" y="50" width="18" height="18" rx="2"/>
+        <rect class="soft" x="112" y="50" width="18" height="18" rx="2"/><rect class="soft" x="134" y="50" width="18" height="18" rx="2"/><rect class="soft" x="156" y="50" width="18" height="18" rx="2"/>
+        <rect class="on" x="178" y="50" width="18" height="18" rx="2"/>
+        <rect class="soft" x="200" y="50" width="18" height="18" rx="2"/><rect class="soft" x="222" y="50" width="18" height="18" rx="2"/><rect class="soft" x="244" y="50" width="18" height="18" rx="2"/>
+        <rect class="on" x="266" y="50" width="18" height="18" rx="2"/>
+        <rect class="soft" x="288" y="50" width="18" height="18" rx="2"/><rect class="soft" x="310" y="50" width="18" height="18" rx="2"/><rect class="soft" x="332" y="50" width="18" height="18" rx="2"/>
+      </g>
+      <g text-anchor="middle">
+        <text class="inv" x="77" y="63">0</text><text class="inv" x="99" y="63">1</text><text x="121" y="63">2</text><text x="143" y="63">3</text><text x="165" y="63">4</text>
+        <text class="inv" x="187" y="63">5</text><text x="209" y="63">6</text><text x="231" y="63">7</text><text x="253" y="63">8</text>
+        <text class="inv" x="275" y="63">9</text><text x="297" y="63">10</text><text x="319" y="63">11</text><text x="341" y="63">12</text>
+      </g>
+      <text x="0" y="110">bits</text>
+      <line class="ax" x1="66" y1="134" x2="352" y2="134"/>
+      <g>
+        <rect class="on" x="93" y="80" width="12" height="54" rx="2"/>
+        <rect class="soft" x="115" y="118" width="12" height="16" rx="2"/><rect class="soft" x="137" y="120" width="12" height="14" rx="2"/><rect class="soft" x="159" y="117" width="12" height="17" rx="2"/>
+        <rect class="on" x="181" y="82" width="12" height="52" rx="2"/>
+        <rect class="soft" x="203" y="119" width="12" height="15" rx="2"/><rect class="soft" x="225" y="117" width="12" height="17" rx="2"/><rect class="soft" x="247" y="120" width="12" height="14" rx="2"/>
+        <rect class="on" x="269" y="81" width="12" height="53" rx="2"/>
+        <rect class="soft" x="291" y="118" width="12" height="16" rx="2"/><rect class="soft" x="313" y="119" width="12" height="15" rx="2"/><rect class="soft" x="335" y="117" width="12" height="17" rx="2"/>
+      </g>
+      <line class="ax" x1="0" y1="150" x2="360" y2="150"/>
+      <text class="hd" x="0" y="168">Camera footage, no chunks</text>
+      <text x="0" y="189">frames</text>
+      <g>
+        <rect class="cam" x="68" y="176" width="18" height="18" rx="2"/><rect class="cam" x="90" y="176" width="18" height="18" rx="2"/><rect class="cam" x="112" y="176" width="18" height="18" rx="2"/><rect class="cam" x="134" y="176" width="18" height="18" rx="2"/><rect class="cam" x="156" y="176" width="18" height="18" rx="2"/><rect class="cam" x="178" y="176" width="18" height="18" rx="2"/><rect class="cam" x="200" y="176" width="18" height="18" rx="2"/><rect class="cam" x="222" y="176" width="18" height="18" rx="2"/><rect class="cam" x="244" y="176" width="18" height="18" rx="2"/><rect class="cam" x="266" y="176" width="18" height="18" rx="2"/><rect class="cam" x="288" y="176" width="18" height="18" rx="2"/><rect class="cam" x="310" y="176" width="18" height="18" rx="2"/><rect class="cam" x="332" y="176" width="18" height="18" rx="2"/>
+      </g>
+      <text x="0" y="232">bits</text>
+      <line class="ax" x1="66" y1="250" x2="352" y2="250"/>
+      <g class="cam">
+        <rect x="93" y="229" width="12" height="21" rx="2"/><rect x="115" y="231" width="12" height="19" rx="2"/><rect x="137" y="228" width="12" height="22" rx="2"/><rect x="159" y="230" width="12" height="20" rx="2"/><rect x="181" y="231" width="12" height="19" rx="2"/><rect x="203" y="229" width="12" height="21" rx="2"/><rect x="225" y="230" width="12" height="20" rx="2"/><rect x="247" y="228" width="12" height="22" rx="2"/><rect x="269" y="231" width="12" height="19" rx="2"/><rect x="291" y="229" width="12" height="21" rx="2"/><rect x="313" y="230" width="12" height="20" rx="2"/><rect x="335" y="229" width="12" height="21" rx="2"/>
+      </g>
+    </svg>
+    <p class="cap">Schematic, not data, redrawn from the paper's Figures 2 and 3. Dark frames are chunk starts (frame 0, then every frame with <code>t mod 4 = 1</code>). Frame 0 is the I-frame and is left out of the bit row. For LTX-Video the chunks are 8 frames long.</p>
+  </div>
+  <!-- [P-6] tab:stride caption/Data paragraph: resolutions and steps; [P-3] strides. -->
+  <div class="tw" style="margin-top:16px"><table>
+    <thead><tr><th>Generator</th><th>Stride s</th><th>Pulse every</th></tr></thead>
+    <tbody>
+      <tr><td>CogVideoX-5B-I2V</td><td>4</td><td>4th frame</td></tr>
+      <tr><td>Wan2.2-TI2V-5B</td><td>4</td><td>4th frame</td></tr>
+      <tr><td>LTX-Video</td><td>8</td><td>8th frame</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Measuring it: the peak ratio</h2>
+  <!-- [P-5] eq. pr: P-frames 6-45, linear detrend, power at 1/s over median of 8 neighbouring bins (|m|<=4). -->
+  <p>A pulse every <code>s</code> frames is a sine-like component at frequency <code>1/s</code> cycles per frame. The test takes P-frames 6 to 45, which skips the transient after the I-frame. It divides each frame's bits by the clip mean, removes a straight-line trend and computes the power spectrum. The <strong>peak ratio</strong> is the power at <code>1/s</code> divided by the median power of the eight neighbouring frequency bins. A flat spectrum gives a peak ratio near 1. No training is involved.</p>
+
+  <h3>A worked example</h3>
+  <!-- [N] worked example: Wan2.2 clip from Xiph red_kayak first frame vs real red_kayak, 1280x704, x265 QP 27, P-only; PR 31.2 vs Wan2.2 median 29.0 (median confirmed in [P-6] tab:stride). Bits table, mean 320 kbit, f=k/40, powers, neighbour median 0.034, camera 0.007/0.017=0.4. -->
+  <p>One Wan2.2 clip, generated from the first frame of the Xiph "red_kayak" scene, is set beside the real red_kayak footage at the same 1280×704 resolution. Both are encoded with x265 at constant QP 27, P-frames only.</p>
+  <ol class="steps">
+    <li><strong>Read the frame sizes.</strong> Frames 6 to 17 of the Wan2.2 clip cost 384, 359, <strong>316</strong>, 351, 333, 315, <strong>284</strong>, 306, 295, 288, <strong>257</strong> and 276 kbit. Frames 8, 12 and 16 dip; each next frame, a chunk start, jumps back up.</li>
+    <li><strong>Normalize.</strong> Divide by the clip mean, 320 kbit, so 1.00 is an average frame.</li>
+    <li><strong>Detrend.</strong> Subtract a straight-line fit so only the wiggles remain.</li>
+    <li><strong>Transform.</strong> With 40 frames the testable frequencies are <code>k/40</code> cycles per frame. <code>f = 0.25</code> means "repeats every 4 frames". The power at each frequency is how strongly the wiggles line up with a sine wave of that period.</li>
+    <li><strong>Compare with the neighbours.</strong> Wan2.2 has power 1.057 at <code>f = 0.25</code>, and its eight neighbours have a median of 0.034, so its peak ratio is about 31. The camera clip has 0.007 against 0.017, a peak ratio of 0.4.</li>
+  </ol>
+  <div class="diagram" style="margin-top:16px">
+    <svg viewBox="0 0 360 236" role="img" aria-labelledby="specT specD">
+      <title id="specT">Power near f = 1/4, one Wan2.2 clip and its camera source</title>
+      <desc id="specD">Bar chart of spectral power at frequencies 0.15 to 0.35 cycles per frame. The Wan2.2 clip has power 1.057 at 0.25 and at most 0.125 elsewhere. The camera clip stays below 0.034 at every frequency.</desc>
+      <line class="ax" x1="44" y1="24" x2="352" y2="24" stroke-dasharray="2 3"/>
+      <line class="ax" x1="44" y1="112" x2="352" y2="112" stroke-dasharray="2 3"/>
+      <text x="38" y="28" text-anchor="end">1.1</text><text x="38" y="116" text-anchor="end">0.55</text><text x="38" y="204" text-anchor="end">0</text>
+      <rect class="bw" x="48.1" y="198.4" width="12" height="1.6" rx="1"><title>f = 0.15: Wan2.2 power 0.010</title></rect>
+      <rect class="bc" x="62.1" y="199.0" width="12" height="1.0" rx="1"><title>f = 0.15: camera power 0.004</title></rect>
+      <rect class="bw" x="82.3" y="196.3" width="12" height="3.7" rx="1"><title>f = 0.175: Wan2.2 power 0.023</title></rect>
+      <rect class="bc" x="96.3" y="195.5" width="12" height="4.5" rx="1"><title>f = 0.175: camera power 0.028</title></rect>
+      <rect class="bw" x="116.6" y="193.9" width="12" height="6.1" rx="2"><title>f = 0.20: Wan2.2 power 0.038</title></rect>
+      <rect class="bc" x="130.6" y="194.7" width="12" height="5.3" rx="2"><title>f = 0.20: camera power 0.033</title></rect>
+      <rect class="bw" x="150.8" y="197.1" width="12" height="2.9" rx="1"><title>f = 0.225: Wan2.2 power 0.018</title></rect>
+      <rect class="bc" x="164.8" y="195.4" width="12" height="4.6" rx="2"><title>f = 0.225: camera power 0.029</title></rect>
+      <rect class="bw" x="185.0" y="30.9" width="12" height="169.1" rx="2"><title>f = 0.25: Wan2.2 power 1.057</title></rect>
+      <rect class="bc" x="199.0" y="198.9" width="12" height="1.1" rx="1"><title>f = 0.25: camera power 0.007</title></rect>
+      <rect class="bw" x="219.2" y="194.9" width="12" height="5.1" rx="2"><title>f = 0.275: Wan2.2 power 0.032</title></rect>
+      <rect class="bc" x="233.2" y="195.4" width="12" height="4.6" rx="2"><title>f = 0.275: camera power 0.029</title></rect>
+      <rect class="bw" x="253.4" y="180.0" width="12" height="20.0" rx="2"><title>f = 0.30: Wan2.2 power 0.125</title></rect>
+      <rect class="bc" x="267.4" y="199.0" width="12" height="1.0" rx="1"><title>f = 0.30: camera power 0.005</title></rect>
+      <rect class="bw" x="287.7" y="194.2" width="12" height="5.8" rx="2"><title>f = 0.325: Wan2.2 power 0.036</title></rect>
+      <rect class="bc" x="301.7" y="199.0" width="12" height="1.0" rx="1"><title>f = 0.325: camera power 0.004</title></rect>
+      <rect class="bw" x="321.9" y="193.4" width="12" height="6.6" rx="2"><title>f = 0.35: Wan2.2 power 0.041</title></rect>
+      <rect class="bc" x="335.9" y="199.0" width="12" height="1.0" rx="1"><title>f = 0.35: camera power 0.003</title></rect>
+      <line class="ax" x1="44" y1="200" x2="352" y2="200" style="stroke:var(--muted)"/>
+      <text x="202" y="16">1.057 (PR ≈ 31)</text>
+      <g text-anchor="middle"><text x="61.1" y="216">0.15</text><text x="129.6" y="216">0.20</text><text x="198.0" y="216">0.25</text><text x="266.4" y="216">0.30</text><text x="334.9" y="216">0.35</text></g>
+      <text x="198" y="232" text-anchor="middle">frequency f (cycles per frame)</text>
+    </svg>
+    <div class="key"><span style="--k:var(--accent)">Wan2.2 clip</span><span style="--k:var(--muted)">camera clip (red_kayak)</span></div>
+    <p class="cap">Measured power for one clip pair, from the project's worked example. The camera bars are barely visible because none exceeds 0.033. Wan2.2 also has a harmonic at <code>f = 0.5</code>, outside this window. Hover a bar for its value.</p>
+  </div>
+</section>
+
+<section>
+  <h2>The evidence</h2>
+  <p>The main test set is a <em>stride corpus</em>: 20 camera clips from the Xiph derf 1080p collection and, for each, an image-to-video clip from each generator, started from that clip's first frame. All clips are 49 frames long. Each generated clip is compared with its own camera source at the generator's resolution and the camera's native frame rate. Everything is encoded identically at constant QP, with one I-frame followed only by P-frames, so the encoder adds no rhythm of its own.</p>
+  <!-- [P-6] "Data" paragraph. -->
+
+  <h3>Generated clips pulse; camera clips do not</h3>
+  <!-- [P-6] tab:stride: medians 27.3/1.4, 29.0/1.1, 6.1/1.1; AUC 0.84, 0.94, 0.89 (x265 QP 27); x264 0.85, 0.90, 0.93. -->
+  <div class="roles">
+    <div class="role" style="--c:var(--accent)"><p class="num">27–29</p><p>Median peak ratio for CogVideoX and Wan2.2 at <code>1/4</code>. LTX-Video reaches 6.1 at <code>1/8</code>.</p></div>
+    <div class="role" style="--c:var(--muted)"><p class="num">1.1–1.4</p><p>Median peak ratio for the matched camera clips, where 1 means no peak.</p></div>
+    <div class="role" style="--c:var(--codex)"><p class="num">0.84–0.94</p><p>AUC, camera vs. generated, x265 at QP 27. With x264 it is 0.85–0.93.</p></div>
+  </div>
+  <div class="tw" style="margin-top:16px"><table>
+    <thead><tr><th>Generator</th><th>Median PR, gen / camera</th><th>Share PR &gt; 3, gen / camera</th><th>AUC</th></tr></thead>
+    <tbody>
+      <tr><td>CogVideoX</td><td>27.3 / 1.4</td><td>0.80 / 0.25</td><td>0.84</td></tr>
+      <tr><td>Wan2.2</td><td>29.0 / 1.1</td><td>0.85 / 0.15</td><td>0.94</td></tr>
+      <tr><td>LTX-Video</td><td>6.1 / 1.1</td><td>0.75 / 0.10</td><td>0.89</td></tr>
+    </tbody>
+  </table></div>
+  <p class="cap">x265, constant QP 27, 20 generated vs. 20 camera clips per row. PR is taken at each generator's own stride.</p>
+  <!-- [P-6] exist paragraph: LTX PR8 6.1 but PR4 2.4; stride-4 PR8 0.6-1.4. -->
+  <p style="margin-top:12px">The peak moves with the stride. LTX-Video has a peak ratio of 6.1 at <code>1/8</code> but only 2.4 at <code>1/4</code>, while the stride-4 generators sit at 0.6–1.4 at <code>1/8</code>. The scenes are shared across generators, so the stride is what changes.</p>
+  <!-- [P-6] frame-difference energy: medians 2.1-4.8; encoder amplifies three- to twelve-fold. -->
+  <p>The rhythm is already in the pixels. Measured on frame-difference energy with no encoder at all, median peak ratios are 2.1–4.8. The encoder amplifies the rhythm three- to twelve-fold, because the rest of each chunk is predicted from the chunk-start frame.</p>
+
+  <h3>The autoencoder alone causes it</h3>
+  <p>To separate the autoencoder from the diffusion sampler, each camera clip is passed through each generator's VAE: encode, take the latent, decode. No sampler is involved. The pass rule was registered before any round-trip data existed.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TD
+  A["Camera clip<br/>Xiph, native frame rate"] --> B["Generator's VAE only<br/>encode → latent → decode"]
+  A --> D["x265, constant QP 27<br/>P-frames only"]
+  B --> C["x265, constant QP 27<br/>P-frames only"]
+  D --> F["No peak<br/>median PR 1.1–1.4"]
+  C --> E["Pulse appears<br/>median PR 10.4–87.0"]
+  </pre></div>
+  <!-- [P-6] tab:roundtrip: 87.0/1.4 AUC 0.99 [0.96,1.00]; 12.9/1.1 0.86 [0.72,0.96]; 10.4/1.1 0.86 [0.74,0.96]; PSNR 30.8, 31.4, 27.7 dB; residue held by 75%, 60-65%, 30-50%; x264 AUC 0.81-0.995. -->
+  <div class="tw" style="margin-top:16px"><table>
+    <thead><tr><th>Autoencoder</th><th>Median PR, round trip / original</th><th>AUC [95% CI]</th><th>Clips locked to chunk start</th></tr></thead>
+    <tbody>
+      <tr><td>CogVideoX</td><td>87.0 / 1.4</td><td>0.99 [0.96, 1.00]</td><td>75%</td></tr>
+      <tr><td>Wan2.2</td><td>12.9 / 1.1</td><td>0.86 [0.72, 0.96]</td><td>60–65%</td></tr>
+      <tr><td>LTX-Video</td><td>10.4 / 1.1</td><td>0.86 [0.74, 0.96]</td><td>30–50%</td></tr>
+    </tbody>
+  </table></div>
+  <p class="cap">The round trips are ordinary reconstructions, with median PSNR of 30.8, 31.4 and 27.7 dB. x264 agrees (AUC 0.81–0.995). LTX-Video's phase falls short of the 50% rule, so it is only partly supported.</p>
+
+  <h3>The phase follows the chunk grid</h3>
+  <!-- [P-6] exist paragraph: Wan2.2 85-95%, CogVideoX 58-75% (chance 25%), LTX 23-58% (chance 12.5%); mean excess 25%, 12%, 8% vs 0-1%. -->
+  <p>If the pulse comes from latent chunks, dropping the first <code>k</code> frames must shift it by <code>k</code>. Across <code>k</code> = 1, 2, 3 and time reversal, 85–95% of Wan2.2 encodes land on the predicted residue, and 58–75% of CogVideoX encodes, against 25% by chance. LTX-Video is periodic at <code>1/8</code>, but only 23–58% of its encodes match (chance 12.5%), and its extra bits spread over the first half of the chunk. The phase prediction holds for stride 4 and fails for LTX-Video. On chunk-start frames the mean excess is 25% of the clip mean for Wan2.2, 12% for CogVideoX and 8% for LTX-Video, against 0–1% for camera clips.</p>
+
+  <h3>Across codecs and quantizers</h3>
+  <!-- [P-6] tab:robust: x265 0.92/0.89/0.85/0.81; x264 0.92/0.89/0.82/0.80 at QP 22/27/32/37 (mean over generators); grain moves stride-4 AUC by at most 0.07. tab:personal: LR 89.2/84.1/83.0; UnivFD 72.7/73.6/73.4; size probe 25.0-25.4. Frontier: 4 generators, 40 prompts, 832x480, 192 frames. -->
+  <div class="tw"><table>
+    <thead><tr><th>Constant QP</th><th>22</th><th>27</th><th>32</th><th>37</th></tr></thead>
+    <tbody>
+      <tr><td>x265 (HEVC)</td><td>0.92</td><td>0.89</td><td>0.85</td><td>0.81</td></tr>
+      <tr><td>x264 (H.264)</td><td>0.92</td><td>0.89</td><td>0.82</td><td>0.80</td></tr>
+    </tbody>
+  </table></div>
+  <p class="cap">Training-free AUC, camera vs. generated, mean over the three generators. Grain moves the stride-4 AUC by at most 0.07.</p>
+  <p style="margin-top:12px">The paper also tests a <em>Frontier</em> set of four commercial generators (Grok, HeyGen, MiniMax, Wan) on 40 shared prompts. All clips share 832×480 and 192 frames, so format cannot help. A logistic regression on per-frame bits names the generator at 89.2%, 84.1% and 83.0% under H.264, H.265 and AV1. The pixel-based detector UnivFD scores 72.7%, 73.6% and 73.4%. Chance is 25%, and a probe that sees only frame size scores 25.0–25.4%.</p>
+
+  <h3>Inside the frame</h3>
+  <!-- [P-6] sec:pending: active superblocks PR>3: 0.62/0.60/0.31 generated, 0.60/0.29/0.32 round trip, 0.11-0.13 camera (floor ~0.12); x265 rows 1.0/1.0/0.50; Spearman 0.59-0.61 texture, 0.10-0.30 motion; spatial grid medians <=1.11. -->
+  <p>The same statistic works on pieces of a frame. Among active 64×64 AV1 superblocks, the share with their own peak ratio above 3 is 0.62 for CogVideoX, 0.60 for Wan2.2 and 0.31 for LTX-Video, against 0.11–0.13 for camera, which is the noise floor. Rows of x265 coding blocks reach 1.0, 1.0 and 0.50. The rhythm is strongest in textured blocks (Spearman 0.59–0.61 with texture, 0.10–0.30 with motion). The VAE's spatial downsampling leaves no stationary grid in the decoded pixels (median peak ratios ≤ 1.11). The temporal compression makes the rhythm. The spatial compression leaves at most a faint trace.</p>
+</section>
+
+<section>
+  <h2>Limits</h2>
+  <ul>
+    <!-- [P-1] 14 of 15 delivery cases; x265 still places reference frames on the stride-4 grid. [P-6] Grok PR4 16.0/16.8 vs Wan 2.5/1.7. -->
+    <li><strong>Delivery encoding mostly erases it.</strong> The results above re-encode at constant QP first. Delivery-style encodes with rate control and B-frames erase the per-frame pulse in 14 of 15 tested cases, although x265 still places its reference frames on the stride-4 grid. On the Frontier set the strong <code>1/4</code> peak belongs to Grok (median 16.0 / 16.8 in H.264 / H.265), not Wan (2.5 / 1.7)., consistent with Wan's delivery encode having erased it.</li>
+    <!-- [P-6] tab:deepaction native 98.7 -> crop16 65.6 (chance 19.2); tab:binary size probe 96.0/89.4 native, 50.0 on crops; UnivFD 90.5/85.9 vs CoDe 69.9-74.1 / 67.3-70.0; GBDT 192 frames 88.8. fig:spectrum caption: frame dropping creates spurious 1/4 peak. -->
+    <li><strong>DeepAction has a format shortcut.</strong> Its sources differ in frame size and clip length. A probe on width × height alone scores 96.0% on camera vs. generated (89.4% on unseen generators), level with every detector. Equalize size and length with 16-frame crops and the 7-way source accuracy falls from 98.7% to 65.6% (chance 19.2%). On those crops the pixel detector wins: UnivFD 90.5% against 69.9–74.1% for the bitstream detectors. A second trap: dropping frames to match a generator's frame rate gives camera clips a fake <code>1/4</code> peak, so camera references stay at their native rate.</li>
+    <!-- [P-6] tab:saliency / posthoc: IG 21-57% on I-frames (6% of frames); residue-0 share 0.21-0.24 vs 0.20; top residue 0 incl. Wan (pred 1); DeepAction CogVideoX chunk-start IG 0.200 vs uniform 0.267; rhythm features alone 52.6-54.8%. -->
+    <li><strong>Learned detectors look at keyframes, not the VAE grid.</strong> For the Frontier transformer, 21–57% of the integrated-gradients mass falls on I-frames, which are 6% of frames. Among the other frames there is no 4-frame grid (0.21–0.24 against a uniform 0.20), and the top residue is 0 even for Wan, where the chunk grid predicts 1. The four rhythm features alone give only 52.6–54.8%. The classifiers mostly use broader P-frame statistics.</li>
+    <!-- [P-6] LTX near-static 0.46; sigma 8 / film grain 0.62 / 0.64. -->
+    <li><strong>LTX-Video is fragile.</strong> Its rhythm needs motion (AUC 0.46 on near-static clips) and strong or film grain largely removes it (0.62, 0.64).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Takeaway</h2>
+  <p>A video generator's temporal stride leaves a rhythm that a standard encoder writes into the bitstream, where it can be read without decoding a pixel, as long as the clip is re-encoded under controlled settings first.</p>
+  <p style="margin-top:12px">Paper: <a href="https://arxiv.org/abs/2611.22996"><em>The Rhythm of Generated Video: Latent Chunking Leaves Periodic Traces in Compressed Bitstreams</em></a>, Gan, Zhang, Wen and Han, arXiv:2611.22996. Code: to be released at <a href="https://github.com/Gan-Labs">github.com/Gan-Labs</a>.</p>
+</section>
+</main>
+
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({startOnLoad: true, theme: dark ? "dark" : "neutral"});
+</script>
+</body></html>
