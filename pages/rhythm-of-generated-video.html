@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap">
 <!--
   Sources (every number on this page traces to one of these):
-  [P]  "The Rhythm of Generated Video" (CVPR 2027 submission), manuscript as of 2026-11-26.
+  [P]  "The Rhythm of Generated Video", arXiv:2611.22996 (https://arxiv.org/abs/2611.22996).
        [P-abs] sec/0_abstract.tex  [P-1] sec/1_intro.tex  [P-3] sec/3_bit_rhythms.tex  [P-4] sec/4_coding_demand.tex
        [P-5] sec/5_code_method.tex  [P-6] sec/6_experiments.tex (tab:stride, tab:roundtrip, tab:robust, tab:personal,
        tab:deepaction, tab:binary, tab:saliency, and the paragraphs around them).
@@ -73,7 +73,7 @@ h3{margin:28px 0 8px;font:600 1rem var(--body)}
 <nav style="max-width:760px;margin:0 auto 24px"><a href="../index.html">&larr; All docs</a></nav>
 <main>
 <header>
-  <div class="eyebrow">Gan-Labs / CVPR 2027, under review</div>
+  <div class="eyebrow">Gan Labs Research</div>
   <h1>The rhythm of generated video</h1>
   <!-- [P-abs], [P-1]: strides 4/4/8; AUC 0.84-0.94; VAE round trip alone induces the pulse. -->
   <p class="lede" style="margin-top:12px">Video generators such as CogVideoX, Wan2.2 and LTX-Video build each clip from latent frames, and each latent frame is decoded into a chunk of 4 pixel frames (8 for LTX-Video). New information therefore arrives once per chunk. A standard video encoder spends its bits on whatever it cannot predict, so the bits it spends per frame pulse at the same period. Camera footage has no pulse. A training-free score of that pulse separates generated from camera clips at an AUC of 0.84 to 0.94, and running real camera footage through a generator's autoencoder is enough on its own to create it.</p>
@@ -286,7 +286,7 @@ flowchart TD
 <section>
   <h2>Takeaway</h2>
   <p>A video generator's temporal stride leaves a rhythm that a standard encoder writes into the bitstream, where it can be read without decoding a pixel, as long as the clip is re-encoded under controlled settings first.</p>
-  <p style="margin-top:12px">Paper: <em>The Rhythm of Generated Video: Latent Chunking Leaves Periodic Traces in Compressed Bitstreams</em>, Gan, Zhang, Wen and Han, submitted to CVPR 2027 (under review). Code: to be released at <a href="https://github.com/Gan-Labs">github.com/Gan-Labs</a>.</p>
+  <p style="margin-top:12px">Paper: <a href="https://arxiv.org/abs/2611.22996"><em>The Rhythm of Generated Video: Latent Chunking Leaves Periodic Traces in Compressed Bitstreams</em></a>, Gan, Zhang, Wen and Han, arXiv:2611.22996. Code: to be released at <a href="https://github.com/Gan-Labs">github.com/Gan-Labs</a>.</p>
 </section>
 </main>
 
