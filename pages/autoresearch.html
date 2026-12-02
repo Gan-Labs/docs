@@ -48,142 +48,75 @@ a{color:var(--accent)}
 <header>
   <div class="eyebrow">Gan-Labs / autoresearch</div>
   <h1>How autoresearch works</h1>
-  <p class="lede" style="margin-top:12px">Two AI models argue a research idea until it holds up, a third makes it smaller, and a plain Python script referees: it counts rounds, enforces budgets, and records every turn in git. Nothing goes to experiments or a paper until you sign off.</p>
+  <p class="lede" style="margin-top:12px">Two agents debate a research idea. A Python referee runs their turns, checks where they agree, and records what happened. The tracker reads that record. You decide which proposals are worth testing and which results belong in a paper.</p>
 </header>
-
 <section>
-  <h2>The cast</h2>
-  <div class="roles">
-    <div class="role" style="--c:var(--accent)"><h3>Referee</h3><p><code>referee.py</code>, about 370 lines of standard-library Python. It calls the agents in order, reads their verdicts, enforces caps and commits each turn. It never judges the science.</p></div>
-    <div class="role" style="--c:var(--claude)"><h3>Claude debater</h3><p>Opus 5.5. Critiques the proposal and the other debater, then proposes fixes. Ends every turn with a JSON verdict.</p></div>
-    <div class="role" style="--c:var(--codex)"><h3>Codex debater</h3><p>gpt-6-astra, through <code>codex exec</code>. It has the same job and prompt as Claude, so the two are symmetric.</p></div>
-    <div class="role" style="--c:var(--simp)"><h3>Simplifier</h3><p>Claude again, in a different role. Rewrites <code>proposal.md</code> to one core hypothesis, at most two decision rules and at most 400 words.</p></div>
-    <div class="role" style="--c:var(--muted)"><h3>Reporter</h3><p>A separate read-only Claude call. Summarises the run onto the Notion Agent Brainstorm page. The debaters never see Notion.</p></div>
-    <div class="role" style="--c:var(--muted)"><h3>Writer</h3><p>Runs only after you sign off. Drafts an ICLR-style paper scaffold in which every number is a labelled placeholder.</p></div>
-  </div>
-</section>
-
-<section>
-  <h2>End to end</h2>
-  <p>A run starts from a brief you write, loops through debate rounds until it converges or hits a cap, then waits for you. Every arrow that touches the run folder is also a git commit.</p>
+  <h2>One pipeline, three points to step in</h2>
   <div class="diagram"><pre class="mermaid">
 flowchart TD
-  B["briefs/&lt;slug&gt;.md<br/>your question + budget"] --> N["referee.py new &lt;slug&gt;<br/>creates runs/&lt;slug&gt;/"]
-  N --> R{{"referee.py run &lt;slug&gt;"}}
-  R --> L["Debate round<br/>Claude → Codex → Simplifier"]
-  L --> C{"Both debaters accept<br/>with no blockers?"}
-  C -- no --> K{"Cap hit?<br/>rounds · $ · wall time · STOP"}
-  K -- no --> L
-  K -- yes --> H["awaiting-human-signoff"]
-  C -- yes --> H
-  H --> F{"You review proposal.md"}
-  F -- "more rounds / notes" --> R
-  F -- "touch SIGNOFF" --> W["referee.py write-paper<br/>paper/main.tex + refs.bib"]
-  W --> E["Experiments<br/>run separately, on GPU"]
-  L -. every turn .-> G[("git commit<br/>post-commit hook pushes")]
-  H -. --report .-> P["Reporter → Notion<br/>Agent Brainstorm"]
+  subgraph Live["Available today"]
+    B["Research brief"] --> C["Claude proposes and critiques"]
+    C --> X["Codex proposes and critiques"]
+    X --> D{"Agreement or stop?"}
+    D -->|another round| C
+    D -->|agreement or cap| S["Final synthesis or rejection memo"]
+    S --> H1["1. Human review: idea and test design"]
+    H1 -->|revise| B
+  end
+  subgraph Plan["Planned: extend the same tracker"]
+    E["Parallel experiments<br/>agent, job and current step"] --> Q["Agents check results and controls"]
+    Q -->|follow-up within scope| E
+    Q --> H2["2. Human review: results and claims"]
+    H2 -->|new test| E
+    H2 -->|rethink premise| B
+    H2 -->|ready to draft| W["Draft together in Overleaf"]
+    W --> H3["3. Human review: manuscript"]
+    H3 -->|missing evidence| E
+    H3 -->|rethink claim| B
+    H3 -->|approved| F["Manuscript ready"]
+  end
+  H1 -. approved design and budget .-> E
+  classDef planned stroke-dasharray: 5 4
+  class E,Q,H2,W,H3,F planned
   </pre></div>
-  <p class="cap">The experiments are not run by the loop. The loop produces a proposal you can check, and running it is a separate, budgeted step.</p>
+  <p class="cap">The dashboard already follows the debate and its handoff. The extended workflow and its detailed live tracking are planned. A separate validation workflow exists, but today the tracker shows validation only as a status label.</p>
 </section>
-
 <section>
-  <h2>One round, turn by turn</h2>
-  <p>Every call is stateless. An agent starts with no memory and reads the run folder: the brief, the current proposal and every earlier turn. Its only channels are the files it writes and the verdict at the end.</p>
-  <div class="diagram"><pre class="mermaid">
-sequenceDiagram
-  participant Ref as Referee
-  participant Cl as Claude debater
-  participant Cx as Codex debater
-  participant S as Simplifier
-  participant Git as git
-  Ref->>Ref: check STOP, rounds, cost, wall time
-  Ref->>Cl: prompt + run folder
-  Cl-->>Ref: debate/NNN-claude-debater.md + {"verdict","blocking"}
-  Ref->>Git: commit turn
-  Ref->>Cx: prompt with run files pasted in
-  Cx-->>Ref: final message (saved as its turn file)
-  Ref->>Git: commit turn
-  Ref->>S: prompt + run folder
-  S-->>Ref: rewritten proposal.md (≤400 words)
-  Ref->>Git: commit turn
-  Ref->>Ref: converged if both verdicts are accept with empty blocking
-  </pre></div>
-  <p class="cap">Codex's sandbox can't run on this machine (an AppArmor setting blocks it), so the referee pastes the files into its prompt and saves its reply as the turn file. The sandbox is never bypassed.</p>
+  <h2>What the referee does</h2>
+  <p>Claude and Codex take turns. Both propose improvements and test the other’s reasoning against prior work, baselines, confounds and budget. When a command finishes, the referee reads its verdict, blockers and claim ratings. An agent finishing a turn does not end the debate.</p>
+  <p>The referee checks for matching accept or reject verdicts and agreed claim ratings. If the agents disagree, another round can start within the limits. A round, spend or time cap can end a run without agreement. The simplifier runs at the end, not after every round. Rejection can produce a memo explaining what failed and what might be worth testing instead.</p>
+  <p><strong>Agreement is not evidence.</strong> Both agents can agree that a test is sound and still expect the hypothesis to fail. The tracker keeps verdicts, confidence estimates and claim ratings separate.</p>
 </section>
-
 <section>
-  <h2>What a debater does each turn</h2>
-  <ul>
-    <li><strong>Track.</strong> List every blocker from the last round as resolved or open, each with a reason.</li>
-    <li><strong>Critique.</strong> Go through a fixed checklist: novelty against prior work, missing baselines, confounds, feasibility on the budget, and whether the idea can actually be falsified.</li>
-    <li><strong>Propose.</strong> Edit <code>proposal.md</code> or argue for an alternative.</li>
-    <li><strong>Verdict.</strong> <code>{"verdict": "accept" | "revise", "blocking": [...], "confidence": 0–1}</code>, with at most three blocking items. Agreeing too early is counted as a failure.</li>
-  </ul>
-</section>
-
-<section>
-  <h2>When a run stops</h2>
-  <div class="diagram"><pre class="mermaid">
-stateDiagram-v2
-  [*] --> running: run
-  running --> running: round ends, no cap
-  running --> signoff: converged
-  running --> signoff: max rounds / cost cap / wall-time cap
-  running --> stopped: STOP file
-  stopped --> running: delete STOP, run again (resumes)
-  signoff --> running: you ask for more rounds
-  signoff --> paper: SIGNOFF file + write-paper
-  paper --> [*]
-  </pre></div>
-  <p class="cap">"signoff" is the <code>awaiting-human-signoff</code> status. A crash, such as a Claude usage-limit error, leaves the state intact; running the same command again resumes from the failed turn.</p>
-</section>
-
-<section>
-  <h2>The run folder</h2>
+  <h2>How a turn reaches the browser</h2>
+  <p>Consider a run that needs another round. The referee records the active turn. As output becomes available, the tracker can show work in progress. When the turn ends, the referee records the finished text and verdict. The next role takes over, and the timeline shows the transition. At agreement or a cap, the final synthesis becomes another artifact for review. A replay can illustrate the same sequence without starting a model.</p>
   <div class="tw"><table>
-    <thead><tr><th>File</th><th>What it holds</th></tr></thead>
+    <thead><tr><th>What you see</th><th>Where it comes from</th></tr></thead>
     <tbody>
-      <tr><td>brief.md</td><td>Your question, constraints and budget. Binding on every agent.</td></tr>
-      <tr><td>proposal.md</td><td>The current consolidated proposal, rewritten by the Simplifier each round.</td></tr>
-      <tr><td>debate/NNN-*.md</td><td>Every turn in order, each ending in a JSON verdict.</td></tr>
-      <tr><td>state.json</td><td>Round, cost, elapsed time, each turn's verdict and blockers, the models used and the Notion page id.</td></tr>
-      <tr><td>logs/</td><td>Raw stdout and stderr from every CLI call.</td></tr>
-      <tr><td>STOP</td><td>Create it to halt before the next call.</td></tr>
-      <tr><td>SIGNOFF</td><td>Created by you only. Unlocks <code>write-paper</code>.</td></tr>
-      <tr><td>paper/</td><td>The writer's <code>main.tex</code> and <code>refs.bib</code>. Experiments are marked [PROPOSED], results [PLACEHOLDER], figures [ILLUSTRATIVE].</td></tr>
+      <tr><td>Active role</td><td>A browser poll reads the tracker server’s JSON responses every two seconds. The page fetches turns again when the turn or status changes.</td></tr>
+      <tr><td>Turn and proposal text</td><td>Saved Markdown travels as plain text inside JSON. A small browser renderer turns it into HTML; it does not support math or images. The browser also computes version diffs.</td></tr>
+      <tr><td>Confidence chart</td><td>The browser draws inline SVG from recorded scores. There is no uploaded chart image for this view.</td></tr>
+      <tr><td>Experiment figures</td><td>Saved figures are separate artifacts. The tracker does not currently serve them.</td></tr>
     </tbody>
   </table></div>
 </section>
-
 <section>
-  <h2>A real run: prompt-features</h2>
-  <p>Opus 5.5 against gpt-6-astra on your question about prompt optimisation through model internals. It ran 5 rounds in 33 minutes for $3.40 of API spend and stopped at the round cap with the last patch unreviewed.</p>
-  <div class="ledger"><span class="m">seq  role                verdict  blockers  time</span>
-<span class="c">001  claude debater      revise   1         158s</span>
-<span class="x">002  codex debater       revise   3         237s</span>
-<span class="s">003  simplifier          —        —          66s</span>
-<span class="c">004  claude debater      revise   2         120s</span>
-<span class="x">005  codex debater       revise   2         281s</span>
-<span class="s">006  simplifier          —        —          71s</span>
-<span class="m">…    rounds 3–4: blockers fall to 1–2 per debater</span>
-<span class="c">013  claude debater      revise   1          80s</span>
-<span class="x">014  codex debater       revise   2         136s</span>
-<span class="s">015  simplifier          —        —          99s</span>
-<span class="m">stop: max rounds (5) reached → awaiting-human-signoff</span></div>
-  <p class="cap">The result is a 411-word proposal with one hypothesis, one controlled experiment and pre-registered pass and fail rules. <a href="https://github.com/Gan-Labs/autoresearch/blob/main/runs/prompt-features/proposal.md">Read it on GitHub</a>.</p>
+  <h2>What survives a restart</h2>
+  <p>Each run has its own directory with the brief, debate, proposal, state and logs. The tracker reads that working state; it does not fetch it from Notion or GitHub. Committed turns and logs are pushed to GitHub in the background. That preserves revisions that actually reached the remote, not in-flight output. A silent push failure can leave work only on the server.</p>
+  <p>A local checkpoint can let a stopped run resume. It is not a full backup: pilot outputs and deployment configuration are not covered by the turn pushes, and validation results are committed at the end. Before a temporary worker disappears, the planned workflow should copy its important outputs to durable storage and check that the copy succeeded. Keep text and small reports in Git; store large videos, datasets and checkpoints separately.</p>
 </section>
-
 <section>
-  <h2>Design choices</h2>
+  <h2>What the extended tracker should reveal</h2>
   <ul>
-    <li><strong>A dumb referee.</strong> All judgement stays with the models and with you. The script only counts, caps and records, so its behaviour is easy to check.</li>
-    <li><strong>Files are the only memory.</strong> Stateless calls mean any turn can be rerun or inspected, and a crash loses nothing.</li>
-    <li><strong>Symmetric debaters from different labs.</strong> Both propose and both critique. Agreement counts only when two different model families accept in the same round.</li>
-    <li><strong>A Simplifier to cut bloat.</strong> Debates tend to pile up safeguards, so the Simplifier holds the proposal to one hypothesis and at most two decision rules.</li>
-    <li><strong>A human gate before anything costly.</strong> No paper, and no GPU spend, without your sign-off.</li>
-    <li><strong>Notion is a view, not an input.</strong> Only the reporter writes to it, and nothing the debaters do depends on it.</li>
+    <li><strong>Proposal review.</strong> Inspect the claim, experimental design and budget before releasing work to compute.</li>
+    <li><strong>Experiment review.</strong> Expand the existing flowchart to see which agent owns which parallel job, its current step, latest metric, output link and last heartbeat. Show a stale job as stale rather than silently treating it as running. Review the setup, what changed, what stayed fixed, what was measured and what each result supports.</li>
+    <li><strong>Manuscript review.</strong> Draft and edit together in Overleaf. The tracker should show a read-only section outline and identify the draft revision it reflects. Under each section, link stable claim IDs to their supporting or conflicting runs. Label evidence as pending, supportive, mixed or negative, and link to Overleaf for editing.</li>
   </ul>
-  <p style="margin-top:12px">Code: <a href="https://github.com/Gan-Labs/autoresearch">github.com/Gan-Labs/autoresearch</a> (private, branch <code>main</code>). Commands: <code>new</code>, <code>run</code>, <code>status</code>, <code>report</code>, <code>write-paper</code>.</p>
+  <p class="cap">The same run ID follows the work through all three stages. Separate idea runs already operate concurrently; reliable per-job telemetry, heartbeat handling and artifact links within a run are proposed extensions.</p>
+</section>
+<section>
+  <h2>What to borrow from FARS</h2>
+  <p><a href="https://arxiv.org/html/2606.31651">Analemma’s FARS</a> followed ideas through planning, experimentation and writing in a shared workspace that preserved intermediate artifacts. Our tracker already shows who is debating, how the proposal changed and where estimates disagree. The useful combination is that same detail throughout the pipeline, with human checkpoints and a direct path from each manuscript claim back to evidence.</p>
 </section>
 </main>
 
